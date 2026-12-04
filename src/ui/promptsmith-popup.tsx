@@ -12,7 +12,8 @@ import {
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { promptsmithContract, type PromptsmithDirectives } from "../panel-contract.js";
-import { leadingDirectives, rewriteOf, toggleDirective } from "../promptsmith-draft.js";
+import type { Action } from "../usage-log.js";
+import { checkRewrite, leadingDirectives, rewriteOf, toggleDirective } from "../promptsmith-draft.js";
 
 export const POPUP_ID = "promptsmith";
 const failure = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -107,7 +108,11 @@ function Popup({ threadId }: { threadId: string }) {
   const [feedback, setFeedback] = useState("");
   const [researching, setResearching] = useState(false);
   const [picking, setPicking] = useState(false);
-  const open = useRef<string | null>(null);
+  const [rewriteAnyway, setRewriteAnyway] = useState(false);
+  const [leftAsIs, setLeftAsIs] = useState(false);
+  const session = useRef<{ forkId: string | null; draft: string } | null>(null);
+  const outcome = useRef<{ action: Action; text: string }>({ action: "dismiss", text: "" });
+  const unmounting = useRef(false);
   const menu = experimental_useRpcQuery({
     contract: promptsmithContract,
     method: "directives",
@@ -116,35 +121,52 @@ function Popup({ threadId }: { threadId: string }) {
   const { directives, draft } = useMemo(() => leadingDirectives(text), [text]);
   const feedbackRef = useRef<HTMLInputElement>(null);
 
-  const close = useCallback(
-    (id: string | null) => {
-      if (id) void rpc.call("close", { forkId: id }).catch(() => undefined);
+  // Tells the server what happened to a rewrite (or to a draft left as written): it logs that when asked to, and archives the fork.
+  const finish = useCallback(
+    (forkId: string | null, draft: string, action: Action, text: string) =>
+      void rpc.call("finish", { threadId, forkId, action, text, draft }).catch(() => undefined),
+    [rpc, threadId],
+  );
+  useEffect(
+    () => () => {
+      unmounting.current = true;
     },
-    [rpc],
+    [],
   );
 
-  // Starts a rewrite for the text; a new directive set closes the previous fork and starts another.
+  // Starts a rewrite for the text; a new directive set ends the previous one and starts another.
   useEffect(() => {
     if (!draft) return;
     let cancelled = false;
     setError(null);
     setForkId(null);
+    setLeftAsIs(false);
+    outcome.current = { action: "dismiss", text: "" };
     rpc
-      .call("start", { threadId, draft, directives })
-      .then(({ forkId: id, research }) => {
-        if (cancelled) return close(id);
-        open.current = id;
+      .call("start", { threadId, draft, directives, rewriteAnyway })
+      .then(({ forkId: id, research, leftAsIs: left }) => {
+        if (cancelled) return finish(id, draft, "restart", "");
+        session.current = { forkId: id, draft };
         setResearching(research);
         setForkId(id);
+        setLeftAsIs(left);
+        if (left) outcome.current = { action: "left-as-is", text: draft };
       })
       .catch((e) => !cancelled && setError(failure(e)));
     return () => {
       cancelled = true;
-      close(open.current);
-      open.current = null;
+      const ended = session.current;
+      session.current = null;
+      if (ended)
+        finish(
+          ended.forkId,
+          ended.draft,
+          unmounting.current ? outcome.current.action : "restart",
+          outcome.current.text,
+        );
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [threadId, text]);
+  }, [threadId, text, rewriteAnyway]);
 
   const status = experimental_useThread(forkId ?? "").thread?.status;
   // The Revise field is the focus home: it takes focus when the popup opens and again when the rewrite settles.
@@ -166,16 +188,26 @@ function Popup({ threadId }: { threadId: string }) {
   const latest = forkId && !working ? (answer.data?.text ?? "") : "";
   const result = latest ? rewriteOf(latest) : null;
   const refusal = result && "refusal" in result ? result.refusal : null;
-  const usable = result && "text" in result ? result.text : null;
+  const rewritten = result && "text" in result ? result.text : null;
+  const check = rewritten ? checkRewrite(draft, rewritten) : null;
+  // A rewrite over the length cap cannot be used: the server already sent it back once, so the user shortens it with Revise.
+  const usable = check?.overCap ? null : rewritten;
 
   const replace = () => {
     if (!usable) return;
+    outcome.current = { action: "replace", text: usable };
     composer.replace({ text: usable, mentions: [] });
     composer.experimental_closePopup();
   };
   const send = async () => {
     if (!usable) return;
+    outcome.current = { action: "send", text: usable };
     composer.replace({ text: usable, mentions: [] });
+    composer.experimental_closePopup();
+    await composer.submit({ experimental_mode: "queue-if-active" }).catch(() => undefined);
+  };
+  const sendAsIs = async () => {
+    outcome.current = { action: "left-as-is-send", text: draft };
     composer.experimental_closePopup();
     await composer.submit({ experimental_mode: "queue-if-active" }).catch(() => undefined);
   };
@@ -187,11 +219,13 @@ function Popup({ threadId }: { threadId: string }) {
   };
   const stop = () => {
     // Interrupts the fork's turn; its partial answer stays.
-    if (forkId)
-      void rpc.call("close", { forkId }).then(
+    if (forkId) {
+      session.current = { forkId: null, draft };
+      void rpc.call("finish", { threadId, forkId, action: "restart", text: "", draft }).then(
         () => setForkId(null),
         (e) => setError(failure(e)),
       );
+    }
   };
 
   return (
@@ -237,7 +271,11 @@ function Popup({ threadId }: { threadId: string }) {
           </h3>
           {working && <Icon name="Loader" className="size-3 animate-spin text-muted-foreground" />}
         </div>
-        {forkId ? (
+        {leftAsIs ? (
+          <p className="rounded-md border border-border bg-card px-3 py-2.5 text-xs text-muted-foreground">
+            Short follow-up: left as is
+          </p>
+        ) : forkId ? (
           <div className="h-64 w-full min-w-0 overflow-hidden rounded-md border border-border bg-card">
             <ThreadChat key={`${forkId}:${settled}`} threadId={forkId} variant="timeline" layout="contained" />
           </div>
@@ -252,6 +290,14 @@ function Popup({ threadId }: { threadId: string }) {
       {error && <Notice tone="error">{error}</Notice>}
       {status === "error" && <Notice tone="error">The rewrite failed. Revise to try again.</Notice>}
       {refusal && <Notice tone="warning">{refusal}</Notice>}
+      {check?.overCap && (
+        <Notice tone="warning">
+          The rewrite has {check.words} words. The limit for this draft is {check.cap}. Revise it to be shorter.
+        </Notice>
+      )}
+      {check && check.dropped.length > 0 && (
+        <Notice tone="warning">The rewrite may have lost something from your draft: {check.dropped.join("; ")}.</Notice>
+      )}
 
       {picking && (
         <DirectiveList
@@ -292,7 +338,17 @@ function Popup({ threadId }: { threadId: string }) {
           autoFocus
           className="h-7 min-w-0 flex-1 text-xs"
         />
-        {working ? (
+        {leftAsIs ? (
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={() => setRewriteAnyway(true)}>
+              Rewrite anyway
+            </Button>
+            <Button type="button" size="sm" onClick={() => void sendAsIs()}>
+              <Icon name="Send" className="size-3.5" />
+              Send
+            </Button>
+          </>
+        ) : working ? (
           <Button type="button" variant="outline" size="sm" onClick={stop}>
             <Icon name="Square" className="size-3.5" />
             Stop

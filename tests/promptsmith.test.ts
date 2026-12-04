@@ -90,7 +90,9 @@ describe("buildFork", () => {
       sources: src(dir),
       directives: ["sota"],
     });
-    expect(fork.context).toBe(`${FORK_GUARD}\n\n${DEFAULT_INSTRUCTIONS}\n\n${HEAD}\n- sota: Find the SOTA answer.`);
+    expect(fork.context).toBe(
+      `${FORK_GUARD} Keep the rewrite under 80 words.\n\n${DEFAULT_INSTRUCTIONS}\n\n${HEAD}\n- sota: Find the SOTA answer.`,
+    );
     expect(fork.message).toBe("Draft to rewrite:\nfix the feed\n\nDraft to rewrite:\nnot a label");
     expect(fork.research).toBe(false);
   });

@@ -4,6 +4,30 @@ import type { ForkSdk } from "./promptsmith-server.js";
 
 const text = (value: string) => [{ type: "text" as const, text: value, mentions: [] }];
 
+/** The user's own messages in a thread after `afterSeq`, oldest first. */
+export async function userMessages(
+  bb: BbPluginApi,
+  threadId: string,
+  afterSeq: number,
+): Promise<{ seq: number; text: string }[]> {
+  const events = await bb.sdk.threads.events.list({
+    threadId,
+    types: ["client/turn/requested"],
+    afterSeq: String(afterSeq),
+    limit: "20",
+  });
+  return events.flatMap((event) =>
+    event.type === "client/turn/requested" && event.data.initiator === "user"
+      ? [
+          {
+            seq: event.seq,
+            text: event.data.input.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
+          },
+        ]
+      : [],
+  );
+}
+
 export function forkSdk(bb: BbPluginApi): ForkSdk {
   const { threads } = bb.sdk;
   return {
@@ -32,6 +56,14 @@ export function forkSdk(bb: BbPluginApi): ForkSdk {
     },
     async archive(threadId) {
       await threads.archive({ threadId });
+    },
+    async hasContext(threadId) {
+      const turns = await threads.events.list({ threadId, types: ["client/turn/requested"], limit: "1" });
+      return turns.length > 0;
+    },
+    async lastSeq(threadId) {
+      const [latest] = await threads.events.list({ threadId, order: "desc", limit: "1" });
+      return latest?.seq ?? 0;
     },
   };
 }

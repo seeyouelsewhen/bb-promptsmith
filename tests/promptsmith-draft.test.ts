@@ -5,6 +5,9 @@ import {
   reviseMessage,
   rewriteOf,
   toggleDirective,
+  checkRewrite,
+  isShortFollowUp,
+  lengthCap,
 } from "../src/promptsmith-draft.js";
 import { parseDraft } from "../src/promptsmith.js";
 
@@ -50,5 +53,29 @@ describe("isRewriteFork", () => {
     expect(isRewriteFork("[bb] Promptsmith rewrite notes")).toBe(false);
     expect(isRewriteFork("[bb] my Promptsmith rewrite")).toBe(false);
     expect(isRewriteFork(null)).toBe(false);
+  });
+});
+
+describe("short follow-ups and the rewrite check", () => {
+  it("counts a draft of 25 words or fewer as short", () => {
+    expect(isShortFollowUp("yes, go ahead")).toBe(true);
+    expect(isShortFollowUp("word ".repeat(25))).toBe(true);
+    expect(isShortFollowUp("word ".repeat(26))).toBe(false);
+  });
+  it("caps a rewrite at four times the draft, never under 80 words", () => {
+    expect(lengthCap("fix it")).toBe(80);
+    expect(lengthCap("word ".repeat(40))).toBe(160);
+    expect(checkRewrite("fix it", "word ".repeat(81)).overCap).toBe(true);
+    expect(checkRewrite("fix it", "word ".repeat(80)).overCap).toBe(false);
+  });
+  it("flags scope words and numbers the rewrite dropped, and accepts rephrasing", () => {
+    expect(
+      checkRewrite("only touch the parser, never the lexer", "Change the parser. Leave the lexer.").dropped,
+    ).toEqual(["a limit (only, just)", "a ban (not, never, without)"]);
+    expect(
+      checkRewrite("only touch the parser, never the lexer", "Only change the parser; do not touch the lexer.").dropped,
+    ).toEqual([]);
+    expect(checkRewrite("retry 3 times", "Retry on failure.").dropped).toEqual(["the number 3"]);
+    expect(checkRewrite("retry 3 times", "Retry 3 times.").dropped).toEqual([]);
   });
 });

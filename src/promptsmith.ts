@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { lengthCap } from "./promptsmith-draft.js";
 import { BUILTIN_DIRECTIVES, BUILTIN_INSTRUCTIONS } from "./builtin.js";
 
 export const DEFAULT_INSTRUCTIONS = BUILTIN_INSTRUCTIONS;
@@ -256,7 +257,7 @@ export function buildRequest(
 
 /** What a rewrite thread is told it is for. It runs on a fork of the source thread, so it has the conversation and the tools: this keeps it to the rewrite. */
 export const FORK_GUARD =
-  "You are in a Promptsmith side thread. Your job in this thread: produce only the rewritten prompt for the user's draft. Do not execute the task: do not edit files, run commands, or start any work the draft describes. Reply with the rewritten prompt and nothing else. Use web search or any other lookup tool only when a directive below asks for research and you have such a tool; otherwise do not search. Later messages in this thread are feedback on the rewrite: revise it and reply with only the new prompt.";
+  "You are in a Promptsmith side thread. Your job in this thread: produce only the rewritten prompt for the user's draft. Do not execute the task: do not edit files, run commands, or start any work the draft describes. Reply with the rewritten prompt and nothing else. Use web search or any other lookup tool only when a directive below asks for research and you have such a tool; otherwise do not search. Later messages in this thread are feedback on the rewrite: revise it and reply with only the new prompt. Never state as decided something the draft leaves open, and never narrow the draft's scope. If you must assume something to write the prompt, end it with one line starting \"Assumptions (correct me):\" that lists the assumptions.";
 
 /** The rewrite fork's start: `context` is agent-only (guard, instructions, directives), `message` the visible first message. A revision is just `buildRequest(feedback, {followUp: true})`'s label and text. */
 export function buildFork(
@@ -265,7 +266,8 @@ export function buildFork(
 ): { context: string; message: string; research: boolean } {
   const { question, research } = buildRequest(draft, options);
   const cut = question.lastIndexOf(`\n\nDraft to rewrite:\n${draft}`);
-  return { context: `${FORK_GUARD}\n\n${question.slice(0, cut)}`, message: question.slice(cut + 2), research };
+  const limit = `Keep the rewrite under ${lengthCap(draft)} words.`;
+  return { context: `${FORK_GUARD} ${limit}\n\n${question.slice(0, cut)}`, message: question.slice(cut + 2), research };
 }
 
 export { reviseMessage } from "./promptsmith-draft.js";

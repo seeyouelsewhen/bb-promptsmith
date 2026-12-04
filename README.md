@@ -32,6 +32,14 @@ You need bb 0.51.0 or newer. Promptsmith adds no sign-in and no model of its own
 
 The side thread is a hidden fork of your thread. It sees the conversation and can use the thread's tools, so the rewrite fits your project. Your thread does not get a message, a turn or a cost from it. Archiving or deleting your thread also removes the side thread.
 
+## Short replies and long rewrites
+
+Promptsmith tries not to make your prompt worse.
+
+- **Short follow-ups are left alone.** A draft of 25 words or fewer, with no `+directive`, in a thread that already has a conversation, is a reply, not a new task. The popup shows it unchanged with "Short follow-up: left as is". Click **Send** to send it, or **Rewrite anyway**. A `+directive` always rewrites.
+- **Rewrites stay short.** The side thread is asked to keep the scope of your draft, to put anything it had to assume on a last line that starts `Assumptions (correct me):`, and to stay under four times your word count (never under 80 words). A rewrite over that limit is sent back once to be shortened. If it is still too long, **Replace draft** and **Send** stay off until you revise it.
+- **Lost words get a warning.** If the rewrite drops a word that sets scope (only, never, without, except, at least, all) or a number from your draft, a warning shows above the buttons.
+
 ## Directives
 
 A directive is a short instruction word that steers the rewrite. Start your draft with `+name`, or click **Directive** in the popup and pick from the list. You can use several.
@@ -76,6 +84,12 @@ Promptsmith reads these places, in this order. The first file with a given name 
 To change how every rewrite is written, put your own `promptsmith.md` in one of the folders. An empty file is an error. Files are read on the machine that runs the bb server, each time you open the popup.
 
 Set `BB_PROMPTSMITH_DIR` to move the first folder. `XDG_CONFIG_HOME` is respected. `PRIME_AGENT_CODING_AGENT_DIR` moves the second.
+
+## Local log (off by default)
+
+Turn on **Settings > Promptsmith > Keep a local log of rewrites** to see how rewrites work out for you. Each event adds one JSON line to `~/.config/bb-promptsmith/rewrites.jsonl`. `BB_PROMPTSMITH_DIR` and `XDG_CONFIG_HOME` move it. The folder is readable only by you, and nothing is sent anywhere.
+
+It stores your draft and directives, each rewrite with its word count and check result, your revisions, what you did (replace, send, dismiss, left as is), and the next message you sent in that thread with a tag for how it relates to the rewrite. These texts can hold anything you wrote, so treat the file as private. Turn the setting off to stop, and delete the file to erase it.
 
 ## Works with
 

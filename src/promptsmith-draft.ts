@@ -41,3 +41,62 @@ export function rewriteOf(answer: string): { text: string } | { refusal: string 
 export const FORK_TITLE = "Promptsmith rewrite";
 export const isRewriteFork = (sessionName: string | null | undefined) =>
   new RegExp(`^(\\[bb\\] )?${FORK_TITLE}( \\([0-9a-f]{8}\\))?$`).test(sessionName ?? "");
+
+export const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
+
+/** A draft this short, in a thread that already has a conversation, is a reply rather than a new task: it goes through as written. */
+export const SHORT_FOLLOW_UP_WORDS = 25;
+export const isShortFollowUp = (draft: string) => wordCount(draft) <= SHORT_FOLLOW_UP_WORDS;
+
+/** The most words a rewrite may have for a draft: four times the draft, never under 80. The rewrite is asked to stay inside it and held to it. */
+export const lengthCap = (draft: string) => Math.max(80, wordCount(draft) * 4);
+
+/** Words of a draft that set its scope. A group is kept when the rewrite has any word of the group, so "never" may become "do not". */
+const SCOPE_GROUPS: { label: string; draft: RegExp; rewrite: RegExp }[] = [
+  {
+    label: "a limit (only, just)",
+    draft: /\b(only|just|solely|exclusively|merely)\b/i,
+    rewrite: /\b(only|just|solely|exclusively|merely|limit|limited|restrict\w*)\b/i,
+  },
+  {
+    label: "a ban (not, never, without)",
+    draft: /\b(not|never|no|without|don't|dont|doesn't|won't|can't|cannot|avoid)\b/i,
+    rewrite: /\b(not|never|no|without|don't|do not|doesn't|won't|can't|cannot|avoid|must not|nothing)\b/i,
+  },
+  {
+    label: "an exception (except, unless)",
+    draft: /\b(except|unless|excluding|other than|besides)\b/i,
+    rewrite: /\b(except|unless|excluding|other than|besides|apart from|but not)\b/i,
+  },
+  {
+    label: "an amount (at least, at most, up to)",
+    draft: /\b(at least|at most|no more than|no less than|up to|minimum|maximum|max|min)\b/i,
+    rewrite: /\b(at least|at most|no more than|no less than|up to|minimum|maximum|max|min|fewer than|more than)\b/i,
+  },
+  {
+    label: "everything (all, every, each)",
+    draft: /\b(all|every|each|any)\b/i,
+    rewrite: /\b(all|every|each|any|whole|entire|everything)\b/i,
+  },
+];
+
+export interface RewriteCheck {
+  /** Things the draft says that the rewrite may have lost. */
+  dropped: string[];
+  words: number;
+  cap: number;
+  overCap: boolean;
+}
+
+/** The code check on a rewrite: it keeps the draft's scope words and numbers, and stays inside the length cap. */
+export function checkRewrite(draft: string, rewrite: string): RewriteCheck {
+  const dropped: string[] = [];
+  for (const group of SCOPE_GROUPS)
+    if (group.draft.test(draft) && !group.rewrite.test(rewrite)) dropped.push(group.label);
+  const numbers = new Set(draft.match(/\d+(?:[.,]\d+)?/g) ?? []);
+  const kept = new Set(rewrite.match(/\d+(?:[.,]\d+)?/g) ?? []);
+  for (const n of numbers) if (!kept.has(n)) dropped.push(`the number ${n}`);
+  const words = wordCount(rewrite);
+  const cap = lengthCap(draft);
+  return { dropped, words, cap, overCap: words > cap };
+}

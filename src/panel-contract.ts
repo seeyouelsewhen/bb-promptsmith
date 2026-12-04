@@ -23,12 +23,26 @@ export const promptsmithContract = defineRpcContract({
   directives: { input: z.object({ threadId: z.string() }), output: directivesSchema },
   /** Forks the thread to rewrite a draft; the popup then shows the fork with ThreadChat. */
   start: {
-    input: z.object({ threadId: z.string(), draft: z.string(), directives: z.array(z.string()) }),
-    output: z.object({ forkId: z.string(), research: z.boolean() }),
+    input: z.object({
+      threadId: z.string(),
+      draft: z.string(),
+      directives: z.array(z.string()),
+      rewriteAnyway: z.boolean().optional(),
+    }),
+    output: z.object({ forkId: z.string().nullable(), research: z.boolean(), leftAsIs: z.boolean() }),
   },
   /** The fork's state and latest answer: what Replace draft and Send use. */
   answer: { input: z.object({ forkId: z.string(), settled: z.number().optional() }), output: answerSchema },
   revise: { input: z.object({ forkId: z.string(), feedback: z.string() }), output: z.null() },
-  /** The draft was sent or the popup closed: stop and archive the fork. */
-  close: { input: z.object({ forkId: z.string() }), output: z.null() },
+  /** The popup is done: log what the user did (when logging is on), then stop and archive the fork. */
+  finish: {
+    input: z.object({
+      threadId: z.string(),
+      forkId: z.string().nullable(),
+      action: z.enum(["replace", "send", "dismiss", "restart", "left-as-is", "left-as-is-send"]),
+      text: z.string(),
+      draft: z.string(),
+    }),
+    output: z.null(),
+  },
 });
