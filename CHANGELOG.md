@@ -2,6 +2,12 @@
 
 All notable changes to this plugin. Versions follow `version` in `package.json`.
 
+## [0.1.2] - 2026-12-04
+
+- Docs: a shorter README. Usage, directives and troubleshooting moved to their own pages in `docs/`.
+- Docs: corrected the cost note. The rewrite runs on the thread's model and costs tokens; your thread itself gets no message or turn.
+- New screenshots of the current popup.
+
 ## [0.1.1] - 2026-12-04
 
 - Short follow-ups (25 words or fewer, no `+directive`, in a thread with a conversation) are left as written. The popup offers **Send** or **Rewrite anyway**.
