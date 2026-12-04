@@ -1,0 +1,79 @@
+{
+  "name": "bb-plugin-promptsmith",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Rewrite your draft into a sharper prompt before you send it, on any bb agent.",
+  "engines": {
+    "bb": ">=0.51.0",
+    "bbPluginSdk": ">=0.6.216"
+  },
+  "bb": {
+    "name": "Promptsmith",
+    "description": "Rewrite your draft into a sharper prompt before you send it, on any bb agent.",
+    "branding": {
+      "icon": "WandSparkles"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx"
+  },
+  "keywords": [
+    "bb-plugin",
+    "prompt",
+    "prompt-engineering",
+    "composer",
+    "directives"
+  ],
+  "scripts": {
+    "build": "bb plugin build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint:ts": "oxlint --type-aware",
+    "lint": "oxlint --type-aware",
+    "format": "oxfmt",
+    "check": "npm run typecheck && npm run lint && oxfmt --check && npm test"
+  },
+  "dependencies": {
+    "@get-bb/plugin-sdk": "0.6.216",
+    "@radix-ui/react-slot": "^1.5.0",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@radix-ui/react-alert-dialog": "^1.2.1",
+    "@radix-ui/react-dropdown-menu": "^2.2.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "react": "^19.0.0",
+    "react-dom": "^19.3.1",
+    "sonner": "^1.7.4",
+    "tailwind-merge": "^3.7.0",
+    "typescript": "7.0.2",
+    "vitest": "4.1.1"
+  },
+  "author": "seeyouelsewhen",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/seeyouelsewhen/bb-promptsmith.git"
+  },
+  "homepage": "https://github.com/seeyouelsewhen/bb-promptsmith#readme",
+  "bugs": {
+    "url": "https://github.com/seeyouelsewhen/bb-promptsmith/issues"
+  },
+  "bbMarketplace": {
+    "category": "utilities",
+    "screenshots": [
+      "./docs/screenshots/popup.png",
+      "./docs/screenshots/directives.png",
+      "./docs/screenshots/menu.png"
+    ]
+  }
+}
